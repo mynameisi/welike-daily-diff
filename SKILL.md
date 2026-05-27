@@ -117,3 +117,21 @@ ls -t ~/.hermes/welike-snapshots/diff_*.md | head -1 | xargs cat
 - 脚本使用 nvm 22 + npx 调用 lark-cli，需确保安装
 - 首次运行会提示"没有历史快照"，从第二次开始自动对比
 - 如果 lark-cli 认证过期，需重新 `lark-cli auth login`
+- **用户确认「已授权」后**：即使 `lark-cli auth status` 仍显示 user missing（keychain 写入滞后），**直接重跑** `python3 ~/.hermes/scripts/welike-daily-diff.py --force`；以脚本能否拉到 bitable 为准，不单信 status 输出
+- 如果 lark-cli 返回空记录，可能是 `--format json` 导致的问题，去掉它再用默认表格格式
+- 如果脚本 fork 子进程时出错，检查 nvm 路径：`~/.nvm/nvm.sh` 必须存在
+
+### ⚠️ npx 管道坑
+
+**不要 pipe `npx @larksuite/cli` 输出到另一个脚本。** 因为 npx 的 nvm 日志会污染 stdout 导致 JSON 解析失败：
+
+```bash
+# ❌ 错误的做法 — 管道另一端会收到 "Now using node v22..." 等日志
+npx @larksuite/cli base +record-list ... | python3 parse.py
+
+# ✅ 正确的做法 — 先写文件再读取
+npx @larksuite/cli base +record-list ... > /tmp/dump.txt 2>&1
+python3 parse.py < /tmp/dump.txt
+```
+
+同样，`npx @larksuite/cli (...) > /tmp/file.json` 时用 `2>&1` 重定向 stderr，否则 nvm 的 "Now using node" 日志会跑到终端外不进入文件。实际 JSON 数据是以 `{` 开头的那一行。
